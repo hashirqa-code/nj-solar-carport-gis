@@ -56,3 +56,19 @@ def test_zero_candidate_gis_day_produces_empty_excel(tmp_path):
     assert data["candidate_count"]==0 and data["osm_query_failures"]==0
     with zipfile.ZipFile(tmp_path/f"{day}_NJ_solar_carport_prospects.xlsx") as z:
         assert z.testzip() is None
+
+
+def test_enrichment_uses_gis_audit_not_hosting_audit(tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    import enrich_reports as e
+    day=datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    (tmp_path/f"{day}_audit.json").write_text(json.dumps({
+        "succeeded_tiles": 4,
+        "source_health": {"NJGIN parcels": {"url": "https://gis-source.example.test/parcels"}}
+    }))
+    (tmp_path/f"{day}_hosting_audit.json").write_text('{"succeeded_tiles": 999}')
+    e.run(tmp_path)
+    with zipfile.ZipFile(tmp_path/f"{day}_NJ_solar_carport_prospects.xlsx") as z:
+        xml=z.read("xl/worksheets/sheet2.xml").decode("utf-8")
+        assert "gis-source.example.test/parcels" in xml
