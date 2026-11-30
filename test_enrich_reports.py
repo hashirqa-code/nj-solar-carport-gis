@@ -72,3 +72,37 @@ def test_enrichment_uses_gis_audit_not_hosting_audit(tmp_path):
     with zipfile.ZipFile(tmp_path/f"{day}_NJ_solar_carport_prospects.xlsx") as z:
         xml=z.read("xl/worksheets/sheet2.xml").decode("utf-8")
         assert "gis-source.example.test/parcels" in xml
+
+
+def test_repeated_osm_failures_are_short_circuited_with_explicit_audit(tmp_path, monkeypatch):
+    import csv
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from shapely.geometry import mapping
+    import enrich_reports as e
+
+    day=datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    (tmp_path/f"{day}_audit.json").write_text(json.dumps({"succeeded_tiles": 4}))
+    geometry=json.dumps(mapping(box(-74.61,40.34,-74.60,40.35)))
+    with (tmp_path/f"{day}_provisional_parcels.csv").open("w",newline="") as f:
+        writer=csv.DictWriter(f,fieldnames=["address","municipality","parcel_polygon_geojson","candidate_other_acres","largest_other_piece_acres","tax_class"])
+        writer.writeheader()
+        for n in range(5):
+            writer.writerow({"address":f"{n+1} MAIN ST","municipality":"TEST TWP","parcel_polygon_geojson":geometry,
+                "candidate_other_acres":"2.0","largest_other_piece_acres":"1.5","tax_class":"4A"})
+
+    queries=[]
+    def unavailable(bounds):
+        queries.append(bounds)
+        return [], "", "ERROR: timeout"
+    monkeypatch.setattr(e,"osm_query",unavailable)
+    e.run(tmp_path,max_imagery=0)
+    assert len(queries)==3
+    data=json.loads((tmp_path/f"{day}_enrichment_audit.json").read_text())
+    assert data["candidate_count"]==5
+    assert data["osm_query_failures"]==3
+    assert data["osm_skipped_due_to_outage"]==2
+    with (tmp_path/f"{day}_enriched_candidates.csv").open(newline="",encoding="utf-8-sig") as f:
+        result=list(csv.DictReader(f))
+    assert sum(x["osm_status"]=="SKIPPED_SOURCE_OUTAGE" for x in result)==2
+    assert all(x["parking_stalls_verified"] in ("","NO") for x in result)
