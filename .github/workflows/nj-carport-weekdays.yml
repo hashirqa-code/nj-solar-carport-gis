@@ -35,19 +35,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Enforce weekday and DST-aware 7am Eastern time
+      - name: DST-aware daily guard (accept late GitHub scheduling)
         id: gate
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          HOUR=$(TZ=America/New_York date +%H)
+          # GitHub cron can start 50+ minutes late. Never label an all-skipped job
+          # as a successful daily screening just because it missed exactly 07:00.
           DAY=$(TZ=America/New_York date +%u)
-          if [[ "$EVENT_NAME" != "schedule" || ("$HOUR" == "07" && "$DAY" -le 5) ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
+          TODAY=$(TZ=America/New_York date +%F)
+          if [[ "$EVENT_NAME" != "schedule" ]]; then
+            RUN=true
+          elif [[ "$DAY" -le 5 && ! -f "daily_reports/${TODAY}_audit.json" ]]; then
+            RUN=true
           else
-            echo "run=false" >> "$GITHUB_OUTPUT"
+            RUN=false
           fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "screen_gate event=$EVENT_NAME local_date=$TODAY weekday=$DAY run=$RUN"
       - name: Install Python
         if: steps.gate.outputs.run == 'true'
         uses: actions/setup-python@v5
@@ -62,7 +68,7 @@ jobs:
         run: python -m pytest -q
       - name: Query live NJGIN and NJDEP geometry
         if: steps.gate.outputs.run == 'true'
-        run: python pipeline.py --out daily_reports --tiles 4 --per-tile 25 --max-results 20
+        run: python pipeline.py --out daily_reports --tiles 6 --per-tile 40 --max-results 20
       - name: Rank nearby solar-generation hosting capacity across four NJ utilities
         if: steps.gate.outputs.run == 'true'
         continue-on-error: true
