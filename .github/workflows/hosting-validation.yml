@@ -1,9 +1,7 @@
 name: Live Four-Utility Hosting Capacity Validation
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [".github/workflows/hosting-validation.yml", "hosting_rank.py", "test_hosting_rank.py"]
+
 permissions:
   contents: write
 jobs:
