@@ -210,7 +210,7 @@ def to_workbook_row(r,i):
 
 def run(report_dir=Path("daily_reports"),max_imagery=5):
     report_dir=Path(report_dir)
-    audits=sorted(report_dir.glob("*_audit.json"))
+    audits=sorted(report_dir.glob("????-??-??_audit.json"))
     if not audits:raise RuntimeError("No live GIS audit available")
     day=audits[-1].name[:10]
     source=report_dir/f"{day}_hosting_enriched.csv"
