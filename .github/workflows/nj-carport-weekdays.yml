@@ -2,21 +2,6 @@ name: NJ Solar Carport GIS Screen
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "pipeline.py"
-      - "enrich_reports.py"
-      - "fast_export.py"
-      - "parking_estimates.py"
-      - "hosting_rank.py"
-      - "test_hosting_rank.py"
-      - "test_parking_estimates.py"
-      - "test_pipeline.py"
-      - "test_enrich_reports.py"
-      - "requirements.txt"
-      - "seed_excluded_addresses.txt"
-      - ".github/workflows/nj-carport-weekdays.yml"
   schedule:
     # Both UTC offsets for 7am ET; gate keeps only the correct Eastern hour.
     - cron: "0 11,12 * * 1-5"
