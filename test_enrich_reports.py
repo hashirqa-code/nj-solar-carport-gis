@@ -42,3 +42,17 @@ def test_xlsx_valid_openxml(tmp_path):
         assert names==["Solar Carport Leads","Method and Audit"]
         sheet=ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
         assert len(sheet.findall("m:sheetData/m:row",ns))==2
+
+
+def test_zero_candidate_gis_day_produces_empty_excel(tmp_path):
+    import json
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    import enrich_reports as e
+    day=datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    (tmp_path/f"{day}_audit.json").write_text('{"succeeded_tiles": 4}')
+    e.run(tmp_path)
+    data=json.loads((tmp_path/f"{day}_enrichment_audit.json").read_text())
+    assert data["candidate_count"]==0 and data["osm_query_failures"]==0
+    with zipfile.ZipFile(tmp_path/f"{day}_NJ_solar_carport_prospects.xlsx") as z:
+        assert z.testzip() is None
