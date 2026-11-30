@@ -138,6 +138,67 @@ def save_csv(filename,rows):
         w=csv.DictWriter(f,fieldnames=sorted({k for r in rows for k in r}))
         w.writeheader();w.writerows(rows)
 
+def choose_scan_tiles(out, state, grid_size, budget):
+    """Mix productive unfinished GIS tiles with newly visited geography.
+
+    Prior implementation moved on after 25 parcels even when thousands of
+    qualifying parcels remained in the tile. Persist and revisit that backlog.
+    Historical tile yields are only screening proxies, NOT validated leads.
+    """
+    completed = {int(t) for t in state.get("completed_tiles", [])}
+    yields = {}
+    for path in sorted(out.glob("????-??-??_audit.json")):
+        try:
+            audit = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        for record in audit.get("tiles", []):
+            if record.get("status") != "ok":
+                continue
+            tile = int(record["tile"])
+            checked = int(record.get("returned_parcels") or 0)
+            candidates = int(record.get("candidates") or 0)
+            previous = yields.get(tile, (0, 0))
+            yields[tile] = (previous[0] + candidates, previous[1] + checked)
+            total = int(record.get("total_intersecting_parcels") or 0)
+            offset = int(record.get("offset") or 0)
+            if offset + checked >= total:
+                completed.add(tile)
+
+    offsets = state.get("tile_offsets", {})
+    retry = {int(t) for t in state.get("retry_tiles", [])}
+    backlog = {int(t) for t, v in offsets.items()
+               if int(v) > 0 and int(t) not in completed and 0 <= int(t) < grid_size}
+    backlog |= {t for t in retry if t not in completed and 0 <= t < grid_size}
+    backlog = sorted(backlog, key=lambda t: (
+        t in retry,
+        yields.get(t, (0, 0))[0] / max(1, yields.get(t, (0, 0))[1]),
+        yields.get(t, (0, 0))[0],
+    ), reverse=True)
+
+    budget = max(1, int(budget))
+    backlog_slots = min(len(backlog), budget // 2)
+    prioritized = backlog[:max(0, backlog_slots - 1)]
+    remainder = backlog[len(prioritized):]
+    if len(prioritized) < backlog_slots and remainder:
+        rotation = int(state.get("backlog_rotation", 0))
+        prioritized.append(remainder[rotation % len(remainder)])
+        state["backlog_rotation"] = rotation + 1
+
+    fresh = []
+    cursor = int(state.get("cursor", 0)) % grid_size
+    for step in range(grid_size):
+        tile = (cursor + step) % grid_size
+        if tile in completed or tile in backlog or tile in prioritized:
+            continue
+        fresh.append(tile)
+        if len(prioritized) + len(fresh) >= budget:
+            break
+    state["completed_tiles"] = sorted(completed)
+    next_cursor = (fresh[-1] + 1) % grid_size if fresh else cursor
+    return prioritized + fresh, next_cursor
+
+
 def run(args):
     out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
     now=datetime.now(ZoneInfo("America/New_York"))
@@ -161,9 +222,14 @@ def run(args):
     exclusions=initial_exclusions(args.exclusions)
     grid=tiles()
     candidates=list(state.get("candidate_pool",[]))
+    scan_tiles,next_cursor=choose_scan_tiles(out,state,len(grid),args.tiles)
+    completed=set(state.get("completed_tiles",[]))
+    retry=set(state.get("retry_tiles",[]))
+    audit["scan_plan"]={"selected_tiles":scan_tiles,
+                         "backlog_tiles":[t for t in scan_tiles if int(offsets.get(str(t),0))>0],
+                         "budget":args.tiles,"per_tile":args.per_tile}
     good=0
-    for tick in range(args.tiles):
-        tileid=(cursor+tick)%len(grid)
+    for tileid in scan_tiles:
         area=grid[tileid]
         offset=int(offsets.get(str(tileid),0))
         record={"tile":tileid,"offset":offset}
@@ -178,6 +244,11 @@ def run(args):
             record["candidates"]=0
             for parcel in subset:
                 attrs=parcel.get("properties",{})
+                facility=str(attrs.get("FAC_NAME") or "").upper()
+                if re.search(r"\\b(?:NATIONAL PARK|STATE PARK|WILDLIFE MANAGEMENT AREA|LANDFILL|TRUCK STOP)\\b",facility):
+                    continue  # Obvious non-passenger-parking/conflict facilities
+                if str(attrs.get("PROP_USE") or "").strip()=="211":
+                    continue  # Multi-storey parking structures are not surface lots
                 address=str(attrs.get("PROP_LOC") or "").strip()
                 city=str(attrs.get("MUN_NAME") or "").strip()
                 pin=str(attrs.get("PAMS_PIN") or attrs.get("GIS_PIN") or "").strip()
@@ -199,7 +270,6 @@ def run(args):
                 # Require the likely *parking* approximation to reach the target,
                 # not merely a raw pavement-to-spaces equivalent.
                 if scenario["parking_estimate_likely"]<args.minimum_proxy: continue
-                if str(attrs.get("PROP_USE") or "").strip()=="211": continue # Parking structure, not surface lot
                 geom=shape(parcel["geometry"])
                 row={"parcel_lat":round(geom.representative_point().y,7),"parcel_lon":round(geom.representative_point().x,7),
                      "parcel_polygon_geojson":json.dumps(parcel["geometry"],separators=(",",":")),
@@ -215,16 +285,25 @@ def run(args):
                 record["candidates"]+=1
             if record["returned_parcels"] and record["failed_pavement"]==record["returned_parcels"]:
                 raise RuntimeError("All pavement geometry fetches failed")
-            offsets[str(tileid)] = 0 if offset+len(subset)>=total else offset+len(subset)
+            if offset+len(subset)>=total:
+                offsets[str(tileid)]=0
+                completed.add(tileid)
+            else:
+                offsets[str(tileid)]=offset+len(subset)
+            retry.discard(tileid)
             good+=1
             record["status"]="ok"
         except Exception as exc:
+            retry.add(tileid)
             record["status"]="error"
             record["error"]=str(exc)[:500]
         audit["tiles"].append(record)
-    # Incomplete tiles continue from saved offset when next reached, rather than skipping permanent backlogs.
-    state["cursor"]=(cursor+args.tiles)%len(grid) if good else cursor
+    # The backlog is revisited promptly instead of waiting for a full grid lap.
+    # Failed tiles are retained for retry, never silently treated as scanned.
+    state["cursor"]=next_cursor if good else cursor
     state["tile_offsets"]=offsets
+    state["completed_tiles"]=sorted(completed)
+    state["retry_tiles"]=sorted(retry)
     unique={}
     for row in sorted(candidates,key=lambda r:(float(r.get("parking_estimate_likely") or 0),float(r["largest_other_piece_acres"])),reverse=True):
         key=norm(row["address"]+", "+row["municipality"])
