@@ -1,0 +1,82 @@
+name: NJ Solar Carport Extra Origination Batch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/nj-extra-origination-batch.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nj-extra-carport-batch
+  cancel-in-progress: false
+
+jobs:
+  extra-batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+      - name: Prepare isolated extra-batch output while preserving historic GIS dedup
+        run: |
+          mkdir -p batch_reports
+          cp daily_reports/state.json batch_reports/state.json
+          cp daily_reports/*_audit.json batch_reports/
+      - name: Scan additional NJGIN and NJDEP parcels
+        run: python pipeline.py --out batch_reports --tiles 8 --per-tile 40 --max-results 20
+      - name: Screen nearby generation hosting capacity
+        continue-on-error: true
+        timeout-minutes: 9
+        run: python -c "import hosting_rank; hosting_rank.run('batch_reports')"
+      - name: Create batch Excel fallback
+        run: python -c "import fast_export; fast_export.run('batch_reports')"
+      - name: Enrich parking evidence and Excel
+        continue-on-error: true
+        timeout-minutes: 12
+        run: python -c "import enrich_reports; from pathlib import Path; enrich_reports.run(Path('batch_reports'))"
+      - name: Upload extra batch audit and Excel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nj-solar-carport-extra-batch-${{ github.run_id }}
+          path: |
+            batch_reports/*_NJ_solar_carport_prospects.xlsx
+            batch_reports/*_provisional_parcels.csv
+            batch_reports/*_enriched_candidates.csv
+            batch_reports/*_hosting_enriched.csv
+            batch_reports/*_audit.json
+            batch_reports/*_enrichment_audit.json
+            batch_reports/*_hosting_audit.json
+          if-no-files-found: warn
+      - name: Persist new batch and dedup state
+        if: success()
+        shell: bash
+        run: |
+          cp batch_reports/state.json daily_reports/state.json
+          DATE=$(TZ=America/New_York date +%F)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add daily_reports/state.json
+          git add batch_reports/${DATE}_* 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Save independent extra NJ carport candidate batch"
+            for i in 1 2 3; do
+              git fetch origin main
+              if ! git rebase origin/main; then
+                git rebase --abort
+                echo "Conflicting dedup state; refusing overwrite"
+                exit 1
+              fi
+              if git push origin HEAD:main; then exit 0; fi
+              sleep 3
+            done
+            exit 1
+          fi
