@@ -65,3 +65,16 @@ def test_jcpl_low_category_not_misreported_as_zero_mw():
     assert x["hosting_map_mw"]=="<0.1 MWac"
     assert "NOT ZERO" in x["hosting_score"]
     assert "Less than 100" in x["hosting_capacity_band"]
+
+
+def test_zero_candidate_gis_day_is_valid_hosting_audit(tmp_path):
+    import json
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    day=datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    (tmp_path/f"{day}_audit.json").write_text('{"succeeded_tiles": 4}')
+    h.run(tmp_path)
+    report=json.loads((tmp_path/f"{day}_hosting_audit.json").read_text())
+    assert report["property_count"] == 0
+    assert report["matched"] == 0
+    assert report["map_errors"] == 0
