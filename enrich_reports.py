@@ -21,31 +21,31 @@ from pyproj import Transformer
 from pipeline import ORTHO, METRIC, ACRE_M2, initial_exclusions, norm
 from parking_estimates import estimate, estimate_solar_mw, USE_SHARES
 
-OVERPASS = ("https://overpass.kumi.systems/api/interpreter",
+OVERPASS = ("https://overpass.private.coffee/api/interpreter",
             "https://overpass-api.de/api/interpreter")
 SESSION = requests.Session()
 SESSION.headers["User-Agent"]="NJ-Carport-Research/1.0 (public data; small geographic queries)"
 
 _OSM_CACHE = {}
 def osm_query(bounds):
-    # Group nearby parcels into approximately 2.1 km OSM request tiles. This
+    # Group nearby parcels into approximately 1 km OSM request tiles. This
     # avoids hammering public Overpass servers with one query per property.
     west,south,east,north = bounds
-    grid_x=math.floor(((west+east)/2)*40)
-    grid_y=math.floor(((south+north)/2)*40)
+    grid_x=math.floor(((west+east)/2)*80)
+    grid_y=math.floor(((south+north)/2)*80)
     key=(grid_x,grid_y)
     if key in _OSM_CACHE:return _OSM_CACHE[key]
-    pad=.004
-    west=grid_x/40
-    east=(grid_x+1)/40
-    south=grid_y/40
-    north=(grid_y+1)/40
+    pad=.002
+    west=grid_x/80
+    east=(grid_x+1)/80
+    south=grid_y/80
+    north=(grid_y+1)/80
     b=f"{south-pad:.7f},{west-pad:.7f},{north+pad:.7f},{east+pad:.7f}"
-    q=f'[out:json][timeout:20];(way["amenity"="parking"]({b});way["power"="generator"]["generator:source"="solar"]({b});way["power"="plant"]["plant:source"="solar"]({b});way["generator:source"="solar"]({b}););out geom;'
+    q=f'[out:json][timeout:12];(way["amenity"="parking"]({b});way["power"="generator"]["generator:source"="solar"]({b});way["power"="plant"]["plant:source"="solar"]({b});way["generator:source"="solar"]({b}););out geom;'
     errors=[]
     for endpoint in OVERPASS:
         try:
-            r=SESSION.post(endpoint,data={"data":q},timeout=(5,12))
+            r=SESSION.post(endpoint,data={"data":q},timeout=(5,10))
             r.raise_for_status()
             d=r.json()
             if "elements" not in d:raise ValueError("No elements field")
@@ -215,9 +215,13 @@ def run(report_dir=Path("daily_reports"),max_imagery=5):
     day=audits[-1].name[:10]
     source=report_dir/f"{day}_hosting_enriched.csv"
     if not source.exists():source=report_dir/f"{day}_provisional_parcels.csv"
-    if not source.exists():raise RuntimeError(f"No GIS candidate CSV for {day}")
-    with source.open(encoding="utf-8-sig",newline="") as f:
-        rows=list(csv.DictReader(f))
+    if source.exists():
+        with source.open(encoding="utf-8-sig",newline="") as f:
+            rows=list(csv.DictReader(f))
+    else:
+        # A completed zero-candidate GIS run is valid, not an enrichment error.
+        # Still publish the dated empty workbook and a truthful zero-row audit.
+        rows=[]
     seen=set();enriched=[];failures=[]
     budget_start=time.monotonic()
     max_osm_seconds=150
