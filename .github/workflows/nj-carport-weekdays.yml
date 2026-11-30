@@ -3,7 +3,7 @@ name: NJ Solar Carport GIS Screen
 on:
   workflow_dispatch:
   schedule:
-    # Both UTC offsets for 7am ET; gate keeps only the correct Eastern hour.
+    # Both UTC offsets for ~7am ET; the weekday/date guard tolerates cron delays.
     - cron: "0 11,12 * * 1-5"
 
 permissions:
