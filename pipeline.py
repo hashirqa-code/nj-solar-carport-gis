@@ -138,6 +138,24 @@ def save_csv(filename,rows):
         w=csv.DictWriter(f,fieldnames=sorted({k for r in rows for k in r}))
         w.writeheader();w.writerows(rows)
 
+def eligible_assessor_site(attrs):
+    """Conservative prefilter for obviously non-addressable/non-parking facilities.
+
+    This is NOT an aerial parking check. Leave ambiguous sites for research.
+    """
+    addr = str(attrs.get("PROP_LOC") or "").strip()
+    facility = str(attrs.get("FAC_NAME") or "").upper().strip()
+    if not re.match(r"^[1-9]", addr):
+        return False  # 000 / unknown assessor street location
+    if facility in {"PARK", "DEPOT-GARAGE", "PUBLIC WORKS", "MUNICIPAL GARAGE"}:
+        return False
+    if re.search(r"\b(?:NATIONAL PARK|STATE PARK|WILDLIFE MANAGEMENT AREA|LANDFILL|TRUCK STOP)\b", facility):
+        return False
+    if str(attrs.get("PROP_USE") or "").strip() == "211":
+        return False  # enclosed/multi-storey parking structure
+    return True
+
+
 def choose_scan_tiles(out, state, grid_size, budget):
     """Mix productive unfinished GIS tiles with newly visited geography.
 
@@ -244,16 +262,13 @@ def run(args):
             record["candidates"]=0
             for parcel in subset:
                 attrs=parcel.get("properties",{})
-                facility=str(attrs.get("FAC_NAME") or "").upper()
-                if re.search(r"\b(?:NATIONAL PARK|STATE PARK|WILDLIFE MANAGEMENT AREA|LANDFILL|TRUCK STOP)\b",facility):
-                    continue  # Obvious non-passenger-parking/conflict facilities
-                if str(attrs.get("PROP_USE") or "").strip()=="211":
-                    continue  # Multi-storey parking structures are not surface lots
+                if not eligible_assessor_site(attrs):
+                    continue
                 address=str(attrs.get("PROP_LOC") or "").strip()
                 city=str(attrs.get("MUN_NAME") or "").strip()
                 pin=str(attrs.get("PAMS_PIN") or attrs.get("GIS_PIN") or "").strip()
                 key=norm(address+", "+city)
-                if not address or not city or not re.match(r"^\d",address):continue
+                if not address or not city:continue
                 if (pin and pin in seen_pins) or key in seen_addresses or norm(address) in exclusions:continue
                 try:
                     pavement,num=query_features(PAVEMENT,shape(parcel["geometry"]).bounds,
