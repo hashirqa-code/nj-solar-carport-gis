@@ -1,0 +1,105 @@
+{
+  "started_at": "2026-11-30T13:34:15.676249-05:00",
+  "source_health": {
+    "NJGIN parcels": {
+      "url": "https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0",
+      "maxRecordCount": 2000,
+      "found_fields": [
+        "PROP_CLASS",
+        "PROP_LOC"
+      ]
+    },
+    "NJDEP other pavement": {
+      "url": "https://mapsdep.nj.gov/arcgis/rest/services/Cached_Layers/Rast_impervious_surface_3857/MapServer/0",
+      "maxRecordCount": 2000,
+      "found_fields": [
+        "ClassName"
+      ]
+    }
+  },
+  "tiles": [
+    {
+      "tile": 81,
+      "offset": 25,
+      "returned_parcels": 40,
+      "total_intersecting_parcels": 512,
+      "failed_pavement": 0,
+      "candidates": 7,
+      "status": "ok"
+    },
+    {
+      "tile": 31,
+      "offset": 25,
+      "returned_parcels": 40,
+      "total_intersecting_parcels": 1638,
+      "failed_pavement": 0,
+      "candidates": 5,
+      "status": "ok"
+    },
+    {
+      "tile": 48,
+      "offset": 25,
+      "returned_parcels": 40,
+      "total_intersecting_parcels": 381,
+      "failed_pavement": 0,
+      "candidates": 4,
+      "status": "ok"
+    },
+    {
+      "tile": 104,
+      "offset": 0,
+      "returned_parcels": 40,
+      "total_intersecting_parcels": 679,
+      "failed_pavement": 0,
+      "candidates": 1,
+      "status": "ok"
+    },
+    {
+      "tile": 105,
+      "offset": 0,
+      "returned_parcels": 40,
+      "total_intersecting_parcels": 825,
+      "failed_pavement": 0,
+      "candidates": 4,
+      "status": "ok"
+    },
+    {
+      "tile": 106,
+      "offset": 0,
+      "returned_parcels": 40,
+      "total_intersecting_parcels": 522,
+      "failed_pavement": 0,
+      "candidates": 3,
+      "status": "ok"
+    }
+  ],
+  "limitations": [
+    "NJDEP 2015 Other pavement is NOT classified parking; buildings can appear in Other where LiDAR missing.",
+    "Proxy space-equivalents are NOT measured parking stalls.",
+    "No present-day parking layout, utility hosting, existing solar, ownership, flood or wetlands validation.",
+    "PROP_LOC is an assessor address, not a USPS-verified delivery address."
+  ],
+  "scan_plan": {
+    "selected_tiles": [
+      81,
+      31,
+      48,
+      104,
+      105,
+      106
+    ],
+    "backlog_tiles": [
+      81,
+      31,
+      48
+    ],
+    "budget": 6,
+    "per_tile": 40
+  },
+  "succeeded_tiles": 6,
+  "new_provisional_parcels": 20,
+  "all_current_candidates": 24,
+  "remaining_candidates_not_delivered": 4,
+  "next_grid_cursor": 107,
+  "output_type": "PROVISIONAL GIS PARCELS, not qualified solar-carport property leads"
+}
