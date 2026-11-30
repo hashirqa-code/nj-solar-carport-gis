@@ -200,8 +200,13 @@ def run(folder="daily_reports"):
  root=Path(folder)
  day=datetime.now(ZoneInfo("America/New_York")).date().isoformat()
  file=root/f"{day}_provisional_parcels.csv"
- if not file.exists():raise RuntimeError("No current GIS parcel file; hosting matching not run")
- with file.open(encoding="utf-8-sig",newline="") as f:rows=list(csv.DictReader(f))
+ if file.exists():
+  with file.open(encoding="utf-8-sig",newline="") as f:rows=list(csv.DictReader(f))
+ elif (root/f"{day}_audit.json").exists():
+  # A zero-lead GIS run is not a hosting-map service failure.
+  rows=[]
+ else:
+  raise RuntimeError("No current GIS audit; hosting matching not run")
  out=[];details=[];start=time.monotonic()
  for row in rows:
   matches,errors=get_candidates(row)
@@ -210,10 +215,7 @@ def run(folder="daily_reports"):
   for m in matches:details.append({"parcel_pin":row.get("parcel_pin"),"address":row.get("address"),**m})
  path=root/f"{day}_hosting_enriched.csv"
  if not out:
-  # Write a header even for a zero-candidate day.
-  out=[{**{k:"" for k in ["address","municipality","parcel_pin","parcel_lat","parcel_lon"]},**rank({},
-    [],["No new GIS candidates"])}]
-  # do not manufacture a property row
+  # Never manufacture a property or imply an attempted per-site utility check.
   out=[]
  keys=sorted({key for row in out for key in row})
  if keys:
