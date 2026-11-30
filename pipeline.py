@@ -245,7 +245,7 @@ def run(args):
             for parcel in subset:
                 attrs=parcel.get("properties",{})
                 facility=str(attrs.get("FAC_NAME") or "").upper()
-                if re.search(r"\\b(?:NATIONAL PARK|STATE PARK|WILDLIFE MANAGEMENT AREA|LANDFILL|TRUCK STOP)\\b",facility):
+                if re.search(r"\b(?:NATIONAL PARK|STATE PARK|WILDLIFE MANAGEMENT AREA|LANDFILL|TRUCK STOP)\b",facility):
                     continue  # Obvious non-passenger-parking/conflict facilities
                 if str(attrs.get("PROP_USE") or "").strip()=="211":
                     continue  # Multi-storey parking structures are not surface lots
