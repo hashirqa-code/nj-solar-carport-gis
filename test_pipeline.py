@@ -57,3 +57,28 @@ def test_source_failure_writes_audit(monkeypatch,tmp_path):
     audits=list(tmp_path.glob("*_audit.json"))
     assert len(audits)==1
     assert "no network" in json.loads(audits[0].read_text())["service_failure"]
+
+def test_scan_uses_productive_backlog_and_fresh_geography(tmp_path):
+    history = {"tiles": [
+        {"tile": 0, "offset": 0, "returned_parcels": 25, "total_intersecting_parcels": 900, "candidates": 9, "status": "ok"},
+        {"tile": 1, "offset": 0, "returned_parcels": 25, "total_intersecting_parcels": 500, "candidates": 4, "status": "ok"},
+        {"tile": 2, "offset": 0, "returned_parcels": 25, "total_intersecting_parcels": 300, "candidates": 1, "status": "ok"},
+        {"tile": 3, "offset": 0, "returned_parcels": 25, "total_intersecting_parcels": 300, "candidates": 0, "status": "ok"},
+        {"tile": 10, "offset": 0, "returned_parcels": 1, "total_intersecting_parcels": 1, "candidates": 0, "status": "ok"},
+    ]}
+    (tmp_path / "2026-11-20_audit.json").write_text(json.dumps(history))
+    state = {"cursor": 10, "tile_offsets": {"0": 25, "1": 25, "2": 25, "3": 25}}
+    selected, cursor = p.choose_scan_tiles(tmp_path, state, 40, 6)
+    assert selected[:2] == [0, 1]  # highest-yield unfinished areas first
+    assert len(set(selected)) == len(selected) == 6
+    assert 10 not in selected  # completed parcels are not scanned again
+    assert selected[-3:] == [11, 12, 13]
+    assert cursor == 14
+
+def test_scan_retries_errors_without_losing_backlog(tmp_path):
+    state = {"cursor": 15, "tile_offsets": {"4": 30}, "retry_tiles": [5]}
+    selected, cursor = p.choose_scan_tiles(tmp_path, state, 40, 4)
+    assert 5 in selected
+    assert 4 in selected
+    assert 15 in selected
+    assert cursor > 15
