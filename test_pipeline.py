@@ -82,3 +82,13 @@ def test_scan_retries_errors_without_losing_backlog(tmp_path):
     assert 4 in selected
     assert 15 in selected
     assert cursor > 15
+
+
+def test_obvious_no_carport_sites_and_assessor_placeholders_are_prefiltered():
+    assert not p.eligible_assessor_site({"PROP_LOC":"000 GLEN RD", "FAC_NAME":"SCHOOLS"})
+    assert not p.eligible_assessor_site({"PROP_LOC":"1400 MAIN ST E", "FAC_NAME":"PARK"})
+    assert not p.eligible_assessor_site({"PROP_LOC":"355 HARDING HWY", "FAC_NAME":"DEPOT-GARAGE"})
+    assert not p.eligible_assessor_site({"PROP_LOC":"100 UNKNOWN RD", "FAC_NAME":"NATIONAL PARK"})
+    assert not p.eligible_assessor_site({"PROP_LOC":"100 PUBLIC DR", "PROP_USE":"211"})
+    assert p.eligible_assessor_site({"PROP_LOC":"75 CEDAR BRIDGE ROAD", "FAC_NAME":"MIDDLE SCHOOL"})
+    assert p.eligible_assessor_site({"PROP_LOC":"300 EXAMPLE RD", "PROP_CLASS":"4A"})
