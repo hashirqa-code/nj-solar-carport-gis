@@ -223,6 +223,8 @@ def run(report_dir=Path("daily_reports"),max_imagery=5):
         # Still publish the dated empty workbook and a truthful zero-row audit.
         rows=[]
     seen=set();enriched=[];failures=[]
+    consecutive_osm_errors=0
+    skipped_outage=0
     budget_start=time.monotonic()
     max_osm_seconds=150
     max_total_seconds=240
@@ -231,7 +233,13 @@ def run(report_dir=Path("daily_reports"),max_imagery=5):
         if key in seen:continue
         seen.add(key)
         geo=r.get("parcel_polygon_geojson","")
-        if geo and time.monotonic()-budget_start>max_osm_seconds:
+        if geo and consecutive_osm_errors>=3:
+            # Do not burn the entire enrichment window on repeat Overpass outages.
+            r.update({"parking_evidence_level":"OSM_SKIPPED_SOURCE_OUTAGE",
+                      "osm_surface_parking_acres":0,"osm_solar_warning":"NOT CHECKED",
+                      "osm_status":"SKIPPED_SOURCE_OUTAGE"})
+            skipped_outage+=1
+        elif geo and time.monotonic()-budget_start>max_osm_seconds:
             r.update({"parking_evidence_level":"OSM_SKIPPED_TIME_BUDGET","osm_surface_parking_acres":0,
                       "osm_solar_warning":"NOT CHECKED","osm_status":"SKIPPED_TIME_BUDGET"})
         elif not geo:
@@ -240,13 +248,19 @@ def run(report_dir=Path("daily_reports"),max_imagery=5):
         else:
             parcel=shape(json.loads(geo))
             elements,endpoint,status=osm_query(parcel.bounds)
-            if status=="OK":r.update(parking_evidence(parcel,elements))
+            if status=="OK":
+                r.update(parking_evidence(parcel,elements))
+                consecutive_osm_errors=0
             else:
                 r.update({"parking_evidence_level":"OSM_UNAVAILABLE","osm_surface_parking_acres":0,
                           "osm_solar_warning":"UNKNOWN","osm_status":status})
                 failures.append(status)
+                consecutive_osm_errors+=1
             r["osm_status"]=status
             r["osm_endpoint"]=endpoint
+        # Unknown counts are explicit even when OSM lookup was not attempted.
+        r.setdefault("parking_stalls_verified","NO")
+        r.setdefault("parking_count_note","UNKNOWN — no validated stall inventory")
         r["aerial_image_status"]="NOT YET CHECKED"
         r["aerial_image_filename"]=""
         enriched.append(r)
@@ -268,7 +282,7 @@ def run(report_dir=Path("daily_reports"),max_imagery=5):
             r["aerial_image_status"]=status
     audit=json.loads(audits[-1].read_text(encoding="utf-8"))
     meta={"as_of":datetime.now().astimezone().isoformat(),"gis_date":day,"candidate_count":len(enriched),
-          "osm_query_failures":len(failures),"osm_mapped_parking":sum(bool(float(x.get("osm_surface_parking_acres") or 0)) for x in enriched),
+          "osm_query_failures":len(failures),"osm_skipped_due_to_outage":skipped_outage,"osm_mapped_parking":sum(bool(float(x.get("osm_surface_parking_acres") or 0)) for x in enriched),
           "aerial_previews":sum(x.get("aerial_image_filename","")!="" for x in enriched),
           "parking_stall_counts_independently_verified":0,
           "notes":"Workbook is a screening list. Ownership and individual stall counts not verified."}
@@ -300,6 +314,7 @@ def run(report_dir=Path("daily_reports"),max_imagery=5):
         ["OSM-backed parking polygons",meta["osm_mapped_parking"]],
         ["Images actually exported",meta["aerial_previews"]],
         ["OSM request failures",meta["osm_query_failures"]],
+        ["OSM skipped after source failures",meta["osm_skipped_due_to_outage"]],
         ["GIS tiles succeeded",audit.get("succeeded_tiles","")],
         ["Parking space estimates","Low / likely / high desk screening estimates, NOT observed striping or verified existing spaces."],
         ["Canopy MWdc scenarios","Low stall count * 65% coverage * 2.0 kW; likely * 80% * 2.75; high * 90% * 3.4. All three are SCREENING scenarios."],
