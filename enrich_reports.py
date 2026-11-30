@@ -258,6 +258,9 @@ def run(report_dir=Path("daily_reports"),max_imagery=5):
                 consecutive_osm_errors+=1
             r["osm_status"]=status
             r["osm_endpoint"]=endpoint
+        # Unknown counts are explicit even when OSM lookup was not attempted.
+        r.setdefault("parking_stalls_verified","NO")
+        r.setdefault("parking_count_note","UNKNOWN — no validated stall inventory")
         r["aerial_image_status"]="NOT YET CHECKED"
         r["aerial_image_filename"]=""
         enriched.append(r)
