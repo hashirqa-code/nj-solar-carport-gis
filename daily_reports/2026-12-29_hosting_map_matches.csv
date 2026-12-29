@@ -1,0 +1,2 @@
+﻿address,distance_m,evidence,feature_id,feeder,geometry_kind,hosting_screen_mw,layer,map_refresh,parcel_pin,queued_raw,station,utility,utility_name
+750 MILFORD-FRENCHTOWN RD,81,JCP&L transformer map category: Less than 100 kW AC; numeric field is CONSERVATIVE category lower bound only,144472,,Point,0.0,https://services9.arcgis.com/QhIvHlqYDjdoPWZG/arcgis/rest/services/Solar_Accommodation_Limit_2020/FeatureServer/0,2026-06-30,1001_17.01_7,,,JCPL,JCP&L
