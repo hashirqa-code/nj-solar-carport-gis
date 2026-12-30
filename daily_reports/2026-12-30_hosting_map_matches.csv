@@ -1,0 +1,2 @@
+﻿address,distance_m,evidence,feature_id,feeder,geometry_kind,hosting_screen_mw,layer,map_refresh,parcel_pin,queued_raw,station,utility,utility_name
+890 BANKBRIDGE RD,16,MWac proxy converted from utility kW field; verify published rating basis,4190,NJ2041,MultiLineString,1.9704,https://services3.arcgis.com/agWTKEK7X5K1Bx7o/ArcGIS/rest/services/PHI_Hosting_Capacity10_2_2026/FeatureServer/4,2026-12-28,0802_417_4,2222.93,Mantua,ACE,Atlantic City Electric
